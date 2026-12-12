@@ -384,6 +384,43 @@ public class ByteBufPrimitiveCodecTest {
   }
 
   @Test
+  public void should_write_bytes_from_part_of_a_larger_array() {
+    byte[] array =
+        new byte[] {0x00, 0x11, (byte) 0xca, (byte) 0xfe, (byte) 0xba, (byte) 0xbe, 0x22};
+    ByteBuffer bytes = ByteBuffer.wrap(array, 1, 6).slice();
+    bytes.position(1);
+    bytes.limit(5);
+    ByteBuf dest = allocate(8);
+
+    codec.writeBytes(bytes, dest);
+
+    assertThat(dest)
+        .containsExactly(
+            "0x00000004"
+                + // size as an int
+                "cafebabe");
+    assertThat(bytes.position()).isEqualTo(1);
+    assertThat(bytes.limit()).isEqualTo(5);
+  }
+
+  @Test
+  public void should_write_bytes_from_direct_buffer() {
+    ByteBuffer bytes = ByteBuffer.allocateDirect(4);
+    bytes.put(new byte[] {(byte) 0xca, (byte) 0xfe, (byte) 0xba, (byte) 0xbe});
+    bytes.flip();
+    ByteBuf dest = allocate(8);
+
+    codec.writeBytes(bytes, dest);
+
+    assertThat(dest)
+        .containsExactly(
+            "0x00000004"
+                + // size as an int
+                "cafebabe");
+    assertThat(bytes.position()).isEqualTo(0);
+  }
+
+  @Test
   public void should_write_short_bytes() {
     ByteBuf dest = allocate(6);
     codec.writeShortBytes(new byte[] {(byte) 0xca, (byte) 0xfe, (byte) 0xba, (byte) 0xbe}, dest);

@@ -203,7 +203,13 @@ public class ByteBufPrimitiveCodec implements PrimitiveCodec<ByteBuf> {
       writeInt(-1, dest);
     } else {
       writeInt(bytes.remaining(), dest);
-      dest.writeBytes(bytes.duplicate());
+      if (bytes.hasArray()) {
+        // Copy straight from the backing array: no need to duplicate the buffer to preserve the
+        // position of the bound value
+        dest.writeBytes(bytes.array(), bytes.arrayOffset() + bytes.position(), bytes.remaining());
+      } else {
+        dest.writeBytes(bytes.duplicate());
+      }
     }
   }
 
