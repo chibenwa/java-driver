@@ -18,6 +18,7 @@
 package com.datastax.oss.driver.core.cql;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.Assert.fail;
 
 import com.datastax.oss.driver.api.core.CqlSession;
@@ -41,6 +42,7 @@ import com.datastax.oss.driver.shaded.guava.common.base.Predicates;
 import com.datastax.oss.driver.shaded.guava.common.cache.Cache;
 import com.datastax.oss.driver.shaded.guava.common.collect.Iterables;
 import edu.umd.cs.findbugs.annotations.NonNull;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -186,12 +188,11 @@ public class PreparedStatementCancellationIT {
     assertThat(cf2.join()).isEqualTo(stmt);
   }
 
-  // A holdover from work done on JAVA-3055.  This probably isn't _desired_ behaviour but this test
-  // documents the fact that the current driver impl will behave in this way.  We should probably
-  // consider changing this in a future release, although it's worthwhile fully considering the
-  // implications of such a change.
+  // A failed prepare is invalidated from the cache once its future completes. That happens on a
+  // driver thread, after the caller's future completed: the cache can still hold the entry right
+  // after join() returns.
   @Test
-  public void will_cache_invalid_cql() throws Exception {
+  public void should_not_cache_invalid_cql() throws Exception {
 
     CqlSession session = SessionUtils.newSession(ccmRule, sessionRule.keyspace());
     CqlPrepareAsyncProcessor processor = findProcessor(session);
@@ -211,7 +212,9 @@ public class PreparedStatementCancellationIT {
     } catch (Exception e) {
     }
 
-    assertThat(cache.size()).isEqualTo(1);
+    // The failed entry is invalidated right after the future completes, possibly after join()
+    // returned: wait for it
+    await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(cache.size()).isZero());
   }
 
   @Test
